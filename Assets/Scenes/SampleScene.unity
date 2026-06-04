@@ -1223,7 +1223,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   guardId: 0
-  guardColor: {r: 1, g: 0, b: 0, a: 1}
+  guardColor: {r: 0, g: 0.031900406, b: 1, a: 1}
   patrolSpeed: 2.5
   chaseSpeed: 5
   rotationSpeed: 5
