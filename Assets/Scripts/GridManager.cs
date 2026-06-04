@@ -9,13 +9,29 @@ namespace StealthAI.Grid
     public class GridTile
     {
         public int x, y;
-        public TileType type;
-        public bool isWalkable => type != TileType.Obstacle;
-        public int movementCost => type == TileType.Dark ? 5 : 1; // Dark tiles cost more
 
-        // A* node data
-        public int gCost, hCost;
+        public TileType type;
+
+        public bool isWalkable => type != TileType.Obstacle;
+
+        public int dynamicCost = 1;
+
+        public int movementCost
+        {
+            get
+            {
+                if (type == TileType.Dark)
+                    return dynamicCost;
+
+                return 1;
+            }
+        }
+
+        public int gCost;
+        public int hCost;
+
         public int fCost => gCost + hCost;
+
         public GridTile parent;
 
         public GridTile(int x, int y, TileType type)
@@ -23,6 +39,11 @@ namespace StealthAI.Grid
             this.x = x;
             this.y = y;
             this.type = type;
+
+            dynamicCost =
+                type == TileType.Dark
+                ? 10
+                : 1;
         }
 
         public void Reset()
@@ -65,11 +86,11 @@ namespace StealthAI.Grid
             {1,0,0,2,2,2,0,0,0,0,0,0,2,2,2,0,0,0,0,1},
             {1,0,0,2,2,2,0,0,0,1,0,0,2,2,2,0,0,0,0,1},
             {1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1},
-            {1,0,0,0,0,0,1,1,1,1,1,1,1,0,0,0,0,0,0,1},
+            {1,0,0,0,0,0,1,1,1,1,0,1,1,0,0,0,0,0,0,1},
             {1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,1},
             {1,1,1,0,0,0,1,0,0,0,0,0,1,0,0,0,1,1,1,1},
             {1,0,0,0,0,0,1,0,0,0,0,0,1,0,0,0,0,0,0,1},
-            {1,0,0,0,0,0,1,1,1,1,1,1,1,0,0,0,0,0,0,1},
+            {1,0,0,0,0,0,1,1,0,1,1,1,1,0,0,0,0,0,0,1},
             {1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1},
             {1,0,2,2,0,0,0,0,0,0,0,0,0,0,0,2,2,0,0,1},
             {1,0,2,2,0,0,0,1,1,0,0,1,1,0,0,2,2,0,0,1},
@@ -170,8 +191,16 @@ namespace StealthAI.Grid
                 {
                     if (!neighbor.isWalkable || closedSet.Contains(neighbor)) continue;
 
-                    int tileCost = ignoreDetectionCost ? 1 : neighbor.movementCost;
-                    int newGCost = current.gCost + GetDistance(current, neighbor) * tileCost;
+                    int tileCost = ignoreDetectionCost? 1 : neighbor.movementCost;
+
+                    int detectionCost = 0;
+
+                    if (neighbor.type == TileType.Dark)
+                    {
+                        detectionCost = 30;
+                    }
+
+                    int newGCost = current.gCost + GetDistance(current, neighbor) * tileCost + detectionCost;
 
                     if (newGCost < neighbor.gCost || !openSet.Contains(neighbor))
                     {
@@ -224,10 +253,10 @@ namespace StealthAI.Grid
         List<GridTile> GetNeighbors(GridTile tile)
         {
             List<GridTile> neighbors = new List<GridTile>();
-            int[] dx = { -1, 0, 1, -1, 1, -1, 0, 1 };
-            int[] dy = { -1, -1, -1, 0, 0, 1, 1, 1 };
+            int[] dx = { -1, 1, 0, 0 };
+            int[] dy = { 0, 0, -1, 1 };
 
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < 4; i++)
             {
                 int nx = tile.x + dx[i];
                 int ny = tile.y + dy[i];
@@ -263,6 +292,25 @@ namespace StealthAI.Grid
             var tile = GetTileAtWorld(worldPos);
             return tile != null && tile.type == TileType.Dark;
         }
+        public void SetTileDark(Vector3 worldPos, bool dark)
+        {
+            GetGridPosition(worldPos, out int x, out int y);
+
+            if (!IsInsideGrid(x, y))
+                return;
+
+            GridTile tile = grid[x, y];
+
+            tile.type =
+                dark
+                ? TileType.Dark
+                : TileType.Walkable;
+
+            tile.dynamicCost =
+                dark
+                ? 10
+                : 1;
+        }
 
         public Vector3 GetRandomWalkableTile()
         {
@@ -288,5 +336,6 @@ namespace StealthAI.Grid
                 Gizmos.DrawCube(GetWorldPosition(tile.x, tile.y), Vector3.one * cellSize * 0.9f);
             }
         }
+
     }
 }

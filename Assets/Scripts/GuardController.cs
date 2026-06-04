@@ -32,6 +32,13 @@ namespace StealthAI.AI
         [Header("Patrol Points")]
         public List<Transform> patrolPointTransforms = new List<Transform>();
 
+        [Header("Detection Meter")]
+        public float suspicionIncreaseRate = 40f;
+        public float suspicionDecreaseRate = 15f;
+
+        private float suspicion = 0f;
+
+        public float Suspicion => suspicion;
 
         private Blackboard blackboard = new Blackboard();
         private BTNode behaviorTree;
@@ -41,7 +48,7 @@ namespace StealthAI.AI
         private List<Vector3> currentPath = new List<Vector3>();
         private int pathIndex = 0;
         private float pathRefreshTimer = 0f;
-        private const float PATH_REFRESH_INTERVAL = 0.3f;
+        private const float PATH_REFRESH_INTERVAL = 1f;
 
         private Vector3 lastPathTarget = Vector3.positiveInfinity;
         private float lookAngle = 0f;
@@ -110,6 +117,8 @@ namespace StealthAI.AI
 
             // Update visual state
             UpdateStateColor();
+
+            UpdateSuspicion();
 
             // Apply gravity
             if (!cc.isGrounded)
@@ -202,39 +211,66 @@ namespace StealthAI.AI
 
         public void MoveAlongPath(Vector3 destination)
         {
-            bool needsNewPath = currentPath == null || currentPath.Count == 0 || pathIndex >= currentPath.Count;
-            bool targetChanged = Vector3.Distance(destination, lastPathTarget) > 0.5f;
+            bool needsPath =
+                currentPath == null ||
+                currentPath.Count == 0 ||
+                pathIndex >= currentPath.Count;
 
-            if ((needsNewPath || targetChanged || pathRefreshTimer <= 0f) && GridManager.Instance != null)
+            bool targetChanged =
+                Vector3.Distance(destination, lastPathTarget) > 2f;
+
+            pathRefreshTimer -= Time.deltaTime;
+
+            if ((needsPath || targetChanged || pathRefreshTimer <= 0f)
+                && GridManager.Instance != null)
             {
-                currentPath = GridManager.Instance.FindPath(transform.position, destination);
-                lastPathTarget = destination;
+                currentPath = GridManager.Instance.FindPath(
+                    transform.position,
+                    destination);
+
                 pathIndex = 0;
+                lastPathTarget = destination;
                 pathRefreshTimer = PATH_REFRESH_INTERVAL;
             }
 
-            if (currentPath == null || currentPath.Count == 0 || pathIndex >= currentPath.Count)
+            if (currentPath == null ||
+                currentPath.Count == 0 ||
+                pathIndex >= currentPath.Count)
                 return;
 
-            // Move toward next waypoint
             Vector3 waypoint = currentPath[pathIndex];
+
             waypoint.y = transform.position.y;
 
             Vector3 dir = (waypoint - transform.position).normalized;
-            float speed = CurrentState == GuardState.Chase ? chaseSpeed : patrolSpeed;
+
+            float speed =
+                CurrentState == GuardState.Chase
+                ? chaseSpeed
+                : patrolSpeed;
 
             cc.Move(dir * speed * Time.deltaTime);
 
-            // Rotate toward movement direction
             if (dir.sqrMagnitude > 0.01f)
             {
-                Quaternion targetRot = Quaternion.LookRotation(dir);
-                transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, rotationSpeed * Time.deltaTime);
+                Quaternion rot = Quaternion.LookRotation(dir);
+
+                transform.rotation = Quaternion.Slerp(
+                    transform.rotation,
+                    rot,
+                    rotationSpeed * Time.deltaTime);
             }
 
-            // Advance waypoint
-            if (Vector3.Distance(transform.position, waypoint) < 0.3f)
+            Vector3 flatA = transform.position;
+            Vector3 flatB = waypoint;
+
+            flatA.y = 0;
+            flatB.y = 0;
+
+            if (Vector3.Distance(flatA, flatB) < 0.5f)
+            {
                 pathIndex++;
+            }
         }
 
         public void LookAround()
@@ -320,6 +356,40 @@ namespace StealthAI.AI
             Gizmos.color = new Color(0, 0, 1, 0.4f);
             Gizmos.DrawLine(transform.position, transform.position + leftDir * dist * darkViewFactor);
             Gizmos.DrawLine(transform.position, transform.position + rightDir * dist * darkViewFactor);
+        }
+
+        public void UpdateSuspicion()
+        {
+            if (playerTransform == null)
+                return;
+
+            if (CanSeePlayer())
+            {
+                suspicion += suspicionIncreaseRate * Time.deltaTime;
+            }
+            else
+            {
+                suspicion -= suspicionDecreaseRate * Time.deltaTime;
+            }
+
+            suspicion = Mathf.Clamp(suspicion, 0f, 100f);
+
+            if (suspicion >= 100f)
+            {
+                SetState(GuardState.Chase);
+            }
+            else if (suspicion >= 50f)
+            {
+                SetState(GuardState.Alert);
+            }
+            else if (suspicion > 0f)
+            {
+                SetState(GuardState.Investigate);
+            }
+            else
+            {
+                SetState(GuardState.Patrol);
+            }
         }
     }
 }

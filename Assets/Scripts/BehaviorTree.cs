@@ -144,32 +144,36 @@ namespace StealthAI.AI
         public override NodeStatus Evaluate()
         {
             var points = blackboard.Get<List<Vector3>>(BBKey.PatrolPoints);
-            if (points == null || points.Count == 0) return NodeStatus.Failure;
 
-            int idx = blackboard.Get<int>(BBKey.PatrolIndex, 0);
-            float waitTime = blackboard.Get<float>(BBKey.PatrolWaitTime, 2f);
-            float waitTimer = blackboard.Get<float>(BBKey.PatrolWaitTimer, 0f);
+            if (points == null || points.Count == 0)
+                return NodeStatus.Failure;
 
-            Vector3 target = points[idx];
-            float dist = Vector3.Distance(guard.transform.position, target);
+            int index = blackboard.Get<int>(BBKey.PatrolIndex);
 
-            if (dist <= 0.5f)
+            Vector3 target = points[index];
+
+            Vector3 a = guard.transform.position;
+            Vector3 b = target;
+
+            a.y = 0;
+            b.y = 0;
+
+            float dist = Vector3.Distance(a, b);
+
+            if (dist <= 1f)
             {
-                waitTimer += Time.deltaTime;
-                blackboard.Set(BBKey.PatrolWaitTimer, waitTimer);
+                index++;
 
-                if (waitTimer >= waitTime)
-                {
-                    blackboard.Set(BBKey.PatrolWaitTimer, 0f);
-                    blackboard.Set(BBKey.PatrolIndex, (idx + 1) % points.Count);
-                }
+                if (index >= points.Count)
+                    index = 0;
 
-                guard.LookAround();
+                blackboard.Set(BBKey.PatrolIndex, index);
+
                 return NodeStatus.Running;
             }
 
-            blackboard.Set(BBKey.MoveTarget, target);
             guard.MoveAlongPath(target);
+
             return NodeStatus.Running;
         }
     }
@@ -350,6 +354,11 @@ namespace StealthAI.AI
                 blackboard.Set(BBKey.PlayerDetected, true);
                 blackboard.Set(BBKey.LastKnownPosition, guard.GetPlayerPosition());
             }
+            else
+            {
+                blackboard.Set(BBKey.PlayerDetected, false);
+            }
+
             return NodeStatus.Success;
         }
     }
